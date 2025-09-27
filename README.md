@@ -1,9 +1,16 @@
 # Node.js Authentication System
 
 This project contains a complete authentication system using Node.js, Express, and MongoDB. It includes features like sign up, sign in, sign out, password reset, and social authentication (Google). The project is structured to be scalable with separate components for models, controllers, and routes.
+# Student Information
+
+Fullname: Voòng Thị Yến Trang
+
+Student ID: 22637571
+
+Class: HTTT18A
 
 ## Live Site
-[Click here](https://nodejs-authentication-system-l2pu.onrender.com/user/signin) to visit the live site.
+http://localhost:3000/user/signin
 
 ## Features Implemented
 - **Sign-up with Email**: Create an account using your email and password.

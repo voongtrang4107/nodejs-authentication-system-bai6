@@ -1,171 +1,197 @@
-import mongoose from "mongoose";  // Importing mongoose for MongoDB interactions
-import User from "../models/userModel.js";  // Importing User model
-import bcrypt from "bcrypt";  // Importing bcrypt for password hashing
-import { transporter } from "../config/nodemailerConfig.js";  // Importing nodemailer transporter
-import dotenv from "dotenv";  // Importing dotenv to load environment variables
+import User from "../models/userModel.js";
+import bcrypt from "bcrypt";
+import { transporter } from "../config/nodemailerConfig.js";
+import dotenv from "dotenv";
+dotenv.config();
 
-dotenv.config();  // Loading environment variables from .env file
+export class UserGetController {
+    getSignUpPage = (req, res) => res.render("signup", { message: "" });
 
-export  class UserGetController {
-    getSignUpPage = (req, res) => {
-        res.render("signup",{ message: "" });
-    }
-
-    getSignInPage = (req, res) => {
-        res.render("signin", { message: "" });
-    }
+    getSignInPage = (req, res) => res.render("signin", { message: "" });
 
     homePage = (req, res) => {
-        const email = req.session.userEmail;
-        if (!email) {
-            return res.status(404).render("signin",{message:"Please sign in to view the homepage"});
+        const isLocalSession = !!(req.session && req.session.userEmail);
+        const isGoogleAuthed =
+            typeof req.isAuthenticated === "function" && req.isAuthenticated();
+        if (!isLocalSession && !isGoogleAuthed) {
+            return res
+                .status(401)
+                .render("signin", { message: "Please sign in to view the homepage" });
         }
-        res.render("homepage");
-    }
+        return res.render("homepage");
+    };
 
-    getForgotPassword = (req, res) => {
+    getForgotPassword = (req, res) =>
         res.render("forgot-password", { message: "" });
-    }
 
     getChangePassword = (req, res) => {
-        const email = req.session.userEmail;
-        if (!email) {
-            return res.status(404).render("signin",{message:"Please sign in to change the password"});
+        const isLocalSession = !!(req.session && req.session.userEmail);
+        const isGoogleAuthed =
+            typeof req.isAuthenticated === "function" && req.isAuthenticated();
+        if (!isLocalSession && !isGoogleAuthed) {
+            return res
+                .status(401)
+                .render("signin", { message: "Please sign in to change the password" });
         }
-        res.render("change-password", { message: "" });
-    }
+        return res.render("change-password", { message: "" });
+    };
 
+    // ✅ Sign out an toàn
     logoutUser = (req, res) => {
-        // req.logout();
-        req.session.destroy((err) => {
-            if (err) {
-                console.error('Error signing out:', err);
-                res.status(500).send('Error signing out');
-            } else {
-                res.status(201).render('signin',{message:"user logout"}); // Redirect to the sign-in page after signing out
-            }
+        if (!req.session) {
+            res.clearCookie("connect.sid");
+            return res.render("signin", { message: "You have been logged out" });
+        }
+
+        req.session.destroy(() => {
+            res.clearCookie("connect.sid");
+            req.user = null;
+            return res.render("signin", { message: "You have been logged out" });
         });
-    }
+    };
 
 }
 
-export  class UserPostController {
-    
-    //sign up
-    createUser = async (req, res) => {
-        const { username, email, password,cpassword } = req.body;
-        if (password !== cpassword) {
-            return res.status(400).render("signup",{message:"Passwords don't match"});
-        }
-        //check if user already exists
-        const existingUser = await User.findOne({ email: email });
-        if (existingUser) {
-            return res.status(400).render("signup",{message:"User already exists"});
-        }
-        const hashedPassword = await bcrypt.hash(password, 10);
-        const newUser = new User({ username, email,password:hashedPassword });
+export class UserPostController {
+    createUser = async(req, res) => {
         try {
+            const { username, email, password, cpassword } = req.body;
+            if (!username || !email || !password || !cpassword) {
+                return res.status(400).render("signup", { message: "Missing fields" });
+            }
+            if (password !== cpassword) {
+                return res
+                    .status(400)
+                    .render("signup", { message: "Passwords don't match" });
+            }
+
+            const existingUser = await User.findOne({ email });
+            if (existingUser) {
+                return res
+                    .status(400)
+                    .render("signup", { message: "User already exists" });
+            }
+
+            const hashedPassword = await bcrypt.hash(password, 10);
+            const newUser = new User({ username, email, password: hashedPassword });
             await newUser.save();
-            res.status(201).render("signin",{message:"User created successfully"});
+            return res
+                .status(201)
+                .render("signin", { message: "User created successfully" });
         } catch (error) {
-            res.status(409).json({ message: error.message });
+            console.error(error);
+            return res.status(500).render("signup", { message: "Server error" });
         }
     };
 
-    //sign in
-    signInUser = async (req, res) => {
-        const { email, password } = req.body;
-        //Recaptcha
-        const recaptcha = req.body['g-recaptcha-response'];
-
-        if (recaptcha === undefined || recaptcha === '' || recaptcha === null) {
-            return res.status(404).render("signin",{message:"Please select captcha"});
-        }
-        // const secretKey = process.env.RECAPTCHA_SECRET_KEY;
-        // const url = `https://www.google.com/recaptcha/api/siteverify?secret=${secretKey}&response=${recaptcha}`;
-        // const response = await fetch(url, {
-        //     method: 'POST',
-        //     headers: {
-        //         "Content-Type": "application/x-www-form-urlencoded; charset=utf-8"
-        //     }
-        // });
-
+    signInUser = async(req, res) => {
         try {
-            const existingUser = await User.findOne({ email: email});
-            
-            if (!existingUser) 
-            return res.status(404).render("signin",{message:"User doesn't exist"});
-        
-            const isPasswordCorrect = await bcrypt.compare(password, existingUser.password);
-            
-            if (!isPasswordCorrect)
-                return res.status(400).render("signin",{message:"Invalid credentials || Incorrect Password"});
+            const { email, password } = req.body;
+            const recaptcha = req.body["g-recaptcha-response"];
+            if (!recaptcha) {
+                return res
+                    .status(400)
+                    .render("signin", { message: "Please select captcha" });
+            }
+
+            const user = await User.findOne({ email });
+            if (!user) {
+                return res.status(404).render("signin", { message: "User doesn't exist" });
+            }
+
+            const ok = await bcrypt.compare(password, user.password);
+            if (!ok) {
+                return res
+                    .status(400)
+                    .render("signin", { message: "Invalid credentials" });
+            }
+
             req.session.userEmail = email;
-            res.redirect('/user/homepage');
-            
+            return res.redirect("/user/homepage");
+        } catch (error) {
+            console.error(error);
+            return res.status(500).render("signin", { message: "Server error" });
         }
-        catch (error) {
-            res.status(500).render("signin",{message:error.message});
-            
-        }
-    }
+    };
 
-    //forgot password
-    forgotPassword = async (req, res) => {
-        const { email } = req.body;
+    forgotPassword = async(req, res) => {
         try {
-            const existingUser = await User.findOne({ email: email });
-            if (!existingUser) 
-                return res.status(404).render("forgot-password",{message:"User doesn't exist"});
+            const { email } = req.body;
+            const user = await User.findOne({ email });
+            if (!user) {
+                return res
+                    .status(404)
+                    .render("forgot-password", { message: "User doesn't exist" });
+            }
 
-            // Generate random password
-            const newPassword = Math.random().toString(36).slice(-8);
-            const hashedPassword = await bcrypt.hash(newPassword, 10);
+            const newPasswordPlain = Math.random().toString(36).slice(-8);
+            const newPasswordHashed = await bcrypt.hash(newPasswordPlain, 10);
 
-            try{
+            try {
                 await transporter.sendMail({
                     from: process.env.EMAIL,
                     to: email,
-                    subject: 'Password Reset',
-                    text: `Your new password is: ${newPassword}`
-                    });
-            }catch(error){
-                console.log(error);
-                return res.status(404).render("forgot-password",{message:"Not valid Email"+error});
+                    subject: "Password Reset",
+                    text: `Your new password is: ${newPasswordPlain}`,
+                });
+            } catch (mailErr) {
+                console.error(mailErr);
+                return res
+                    .status(400)
+                    .render("forgot-password", { message: "Email not valid or mail error" });
             }
 
-            existingUser.password = hashedPassword;
-            await existingUser.save();
-            
-            res.status(201).render("signin",{message:"New Password sent to your email"});
+            user.password = newPasswordHashed;
+            await user.save();
+            return res
+                .status(200)
+                .render("signin", { message: "New password has been sent to your email" });
+        } catch (error) {
+            console.error(error);
+            return res
+                .status(500)
+                .render("forgot-password", { message: "Server error" });
         }
-        catch (error) {
-            res.status(500).render("forgot-password",{message:error.message});
-        }
-    }
+    };
 
-    //change password
-    changePassword = async (req, res) => {
-        const { oldPassword, newPassword } = req.body;
+    changePassword = async(req, res) => {
         try {
-            const email = req.session.userEmail;
-            const existingUser = await User.findOne({ email: email });
-            if (!existingUser) 
-                return res.status(404).render("change-password",{message:"User doesn't exist"});
+            const { oldPassword, newPassword } = req.body;
+            const email =
+                (req.session && req.session.userEmail) ||
+                (req.user && req.user._json && req.user._json.email);
 
-            const isPasswordCorrect = await bcrypt.compare(oldPassword, existingUser.password);
-            if (!isPasswordCorrect)
-                return res.status(400).render("change-password",{message:"Invalid credentials"});
+            if (!email) {
+                return res
+                    .status(401)
+                    .render("signin", { message: "Please sign in to change the password" });
+            }
 
-            const hashedPassword = await bcrypt.hash(newPassword, 10);
-            existingUser.password = hashedPassword;
-            await existingUser.save();
-            res.status(201).render("signin",{message:"Password changed successfully"});
+            const user = await User.findOne({ email });
+            if (!user) {
+                return res
+                    .status(404)
+                    .render("change-password", { message: "User doesn't exist" });
+            }
+
+            const ok = await bcrypt.compare(oldPassword, user.password);
+            if (!ok) {
+                return res
+                    .status(400)
+                    .render("change-password", { message: "Invalid credentials" });
+            }
+
+            const hashed = await bcrypt.hash(newPassword, 10);
+            user.password = hashed;
+            await user.save();
+            return res
+                .status(200)
+                .render("signin", { message: "Password changed successfully" });
+        } catch (error) {
+            console.error(error);
+            return res
+                .status(500)
+                .render("change-password", { message: "Server error" });
         }
-        catch (error) {
-            res.status(500).render("change-password",{message:error.message});
-        }
-    }
-
-
+    };
 }
