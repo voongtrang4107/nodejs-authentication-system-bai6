@@ -14,12 +14,19 @@ http://localhost:3000/user/signin
 
 ## Features Implemented
 - **Sign-up with Email**: Create an account using your email and password.
+![alt text](public/results/SignUp.png)
 - **Sign-in**: Log into your account securely.
+![alt text](public/results/SignIn.png)
 - **Sign Out**: Log out of your session.
+![alt text](public/results/SignOut.png)
 - **Reset Password**: You can reset your passwords after signing in.
+![alt text](public/results/ChangePassword.png)
 - **Encrypted Passwords**: Passwords are securely stored using encryption.
 - **Google Login/Signup**: Sign in or sign up using your Google account.
+![alt text](public/results/SignInEmail.png)
 - **Forgot Password**: Reset your password via email.
+![alt text](public/results/ForgotPassword.png)
+![alt text](public/results/NewPassword.png)
 - **Password Strength Validation**: Notifications are displayed for unmatching passwords during sign up and incorrect passwords during sign in.
 - **reCAPTCHA Integration**: Protects against bot traffic on sign up and login pages.
 
